@@ -128,6 +128,7 @@ ENV \
 	HOPPER_LAUNCHER_PATH=/opt/hopper/bin/Hopper \
 	MCP_HOST=0.0.0.0 \
 	MCP_PORT=8765 \
+	REA_ALLOW_DELETE=false \
 	REA_GID=10000 \
 	REA_HOME=/var/lib/rea \
 	REA_KUNA_CACHE_DIR=/var/lib/rea/cache/kuna \
@@ -146,7 +147,7 @@ RUN ln --symbolic ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
 	ln --symbolic ../lib/node_modules/rea-agents/scripts/rea.mjs /usr/local/bin/rea && \
 	groupadd --gid=${REA_GID} ${REA_NAME} && \
 	useradd --create-home --gid=${REA_GID} --home-dir=${REA_HOME} --shell=/usr/sbin/nologin --uid=${REA_UID} ${REA_NAME} && \
-	install --directory --group=${REA_NAME} --mode=0750 --owner=${REA_NAME} /etc/rea && \
+	install --directory --group=${REA_NAME} --mode=0750 --owner=${REA_NAME} /etc/copyparty /etc/rea && \
 	echo "${HOPPER_LAUNCHER_SHA256}  /opt/hopper/bin/Hopper" | sha256sum --check --strict && \
 	java -version && \
 	javac -version && \
@@ -155,7 +156,7 @@ RUN ln --symbolic ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
 	rea mcp --http --help > /dev/null
 
 # Configure: copyparty
-COPY copyparty.conf /etc/copyparty/copyparty.conf
+COPY copyparty.conf.template /usr/local/share/copyparty/copyparty.conf.template
 
 # Configure: supervisor
 COPY supervisord.copyparty.conf /etc/supervisor/conf.d/copyparty.conf

@@ -2,6 +2,13 @@
 
 set -e -o pipefail
 
+export COPYPARTY_PERMISSIONS="rw"
+if [[ "${REA_ALLOW_DELETE:-false}" == "true" ]] ; then
+	COPYPARTY_PERMISSIONS+="md"
+fi
+
+render_template /usr/local/share/copyparty/copyparty.conf /etc/copyparty/copyparty.conf "\${COPYPARTY_PERMISSIONS}"
+
 install --directory --group="${REA_NAME}" --mode=0750 --owner="${REA_NAME}" /run/rea
 
 # Configure: copyparty

@@ -19,7 +19,7 @@ Ghidra is the default analysis provider. Select another configured provider with
 
 ### copyparty
 
-The embedded entrypoint script at `/etc/entrypoint.d/copyparty` initializes the socket directory, `REA_UPLOADS`, and Copyparty's state directory with REA service-user ownership. Copyparty serves `REA_UPLOADS` using `/etc/copyparty/copyparty.conf`; authentication is enforced by REA's listener.
+The embedded entrypoint script at `/etc/entrypoint.d/copyparty` initializes the socket directory, `REA_UPLOADS`, and Copyparty's state directory with REA service-user ownership. It renders `/etc/copyparty/copyparty.conf` on each startup. Copyparty serves `REA_UPLOADS`; authentication is enforced by REA's listener.
 
 ### rea
 
@@ -39,6 +39,7 @@ The following environment variables configure the service:
 | MCP\_PORT | 8765 | MCP listener port. |
 | GHIDRA\_INSTALL\_DIR | /opt/ghidra | Bundled Ghidra installation. |
 | HOPPER\_LAUNCHER\_PATH | /opt/hopper/bin/Hopper | Bundled Hopper launcher. |
+| REA\_ALLOW\_DELETE | false | Set to `true` to allow file rename, deletion, and explicit overwrite. |
 | REA\_ANALYSIS\_PROVIDER | ghidra | Default native-analysis provider. |
 | REA\_HOME | /var/lib/rea | Home and persistent state directory for the REA service user. |
 | REA\_IDA\_MCP\_CONFIG | | IDA MCP registration; automatically set for `/etc/rea/ida-mcp.json`. |
