@@ -22,7 +22,8 @@ pipeline {
 					dockerfile = ("${env.DOCKER_TAG}" != "latest") ? "${env.DOCKER_TAG}/" : "."
 					instance = docker.build(
 						"${env.DOCKER_IMAGE_NAME}:${env.BUILD_ID}",
-						"--build-arg=org_opencontainers_image_created=${env.tag_date} \
+						"--build-arg=TARGETARCH=amd64 \
+						--build-arg=org_opencontainers_image_created=${env.tag_date} \
 						--build-arg=org_opencontainers_image_revision=${env.tag_commit} \
 						--force-rm=true \
 						--no-cache=true \
