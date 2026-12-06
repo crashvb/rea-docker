@@ -7,15 +7,19 @@
 
 ## Overview
 
-This docker image contains [REA](https://github.com/morluto/rea) and serves its MCP catalog over Streamable HTTP. OpenJDK, [Ghidra](https://github.com/NationalSecurityAgency/ghidra), [Hopper](https://www.hopperapp.com/), and [Kuna](https://github.com/Noelo-Lab/kuna) are included for native analysis.
+This docker image contains [REA](https://github.com/morluto/rea) and serves its MCP catalog over Streamable HTTP. OpenJDK, [Ghidra](https://github.com/NationalSecurityAgency/ghidra), [Hopper](https://www.hopperapp.com/), and [Kuna](https://github.com/Noelo-Lab/kuna) are included for native analysis. [Copyparty](https://github.com/9001/copyparty) provides HTTP uploads, downloads, and file browsing in a separate supervised process within the same container.
 
 The image builds REA from a pinned upstream source revision because Streamable HTTP support is newer than the current published npm package. Node.js and npm remain available in the runtime image; rebuild the image to make production upgrades reproducible.
 
-REA's HTTP endpoint uses plain HTTP without client authentication. Publish it only on a trusted network or place it behind a TLS and authentication proxy.
+The REA and default Copyparty endpoints use plain HTTP without client authentication. Publish them only on a trusted network or place them behind a TLS and authentication proxy.
 
 Ghidra is the default analysis provider. Select another configured provider with `REA_ANALYSIS_PROVIDER` or `open_binary.provider_id`.
 
 ## Entrypoint Scripts
+
+### copyparty
+
+The embedded entrypoint script at `/etc/entrypoint.d/copyparty` initializes the socket directory, `REA_UPLOADS`, and Copyparty's state directory with REA service-user ownership. Copyparty runs as that user using `/etc/copyparty/copyparty.conf`; mount a replacement configuration to customize accounts and permissions, retaining the `/file` reverse-proxy prefix. The default grants anonymous read and upload access to `REA_UPLOADS`.
 
 ### rea
 
@@ -29,6 +33,7 @@ The following environment variables configure the service:
 
 | Variable | Default Value | Description |
 | -------- | ------------- | ----------- |
+| COPYPARTY\_SOCKET | /run/rea/copyparty.sock | Private Unix socket shared by Copyparty and REA. |
 | MCP\_HOST | 0.0.0.0 | MCP listener address. |
 | MCP\_PORT | 8765 | MCP listener port. |
 | GHIDRA\_INSTALL\_DIR | /opt/ghidra | Bundled Ghidra installation. |
@@ -38,6 +43,17 @@ The following environment variables configure the service:
 | REA\_IDA\_MCP\_CONFIG | | IDA MCP registration; automatically set for `/etc/rea/ida-mcp.json`. |
 | REA\_KUNA\_CACHE\_DIR | /var/lib/rea/cache/kuna | Kuna specification and project cache. |
 | REA\_KUNA\_COMMAND | /usr/local/bin/kuna | Bundled Kuna executable. |
+| REA\_UPLOADS | /uploads | Upload directory; mount persistent storage here when overriding. |
+
+## File Transfers
+
+Upload a target directly to Copyparty:
+
+```shell
+curl --fail --show-error --upload-file firmware.bin http://localhost:8765/file/firmware.bin
+```
+
+REA can open the uploaded file under `REA_UPLOADS` (`/uploads/firmware.bin` by default). Browse, upload, and download through `http://localhost:8765/file/`. The bare `/file` path redirects to `/file/`. Copyparty does not add a TCP listener or MCP tools.
 
 ## Analysis Providers
 
@@ -70,22 +86,32 @@ The commands and paths referenced by the registration must be accessible inside 
 ```
 /
 ├─ etc/
+│  ├─ copyparty/
+│  │  └─ copyparty.conf
 │  ├─ entrypoint.d/
+│  │  ├─ copyparty
 │  │  └─ rea
 │  ├─ healthcheck.d/
+│  │  ├─ copyparty
 │  │  └─ rea
 │  ├─ rea/
 │  │  └─ ida-mcp.json (optional bind mount)
 │  └─ supervisor/
-│     └─ config.d/
+│     └─ conf.d/
+│        ├─ copyparty.conf
 │        └─ rea.conf
 ├─ opt/
 │  ├─ ghidra/
 │  └─ hopper/
+├─ run/
+│  └─ rea/
+│     └─ copyparty.sock
 ├─ usr/
 │  └─ local/
 │     └─ bin/
+│        ├─ copyparty
 │        └─ kuna
+├─ uploads/ (REA_UPLOADS)
 └─ var/
    └─ lib/
       └─ rea/
@@ -93,13 +119,14 @@ The commands and paths referenced by the registration must be accessible inside 
 
 ### Exposed Ports
 
-* `8765/tcp` - REA Streamable HTTP MCP endpoint at `/mcp`.
+1. `8765/tcp` - REA Streamable HTTP MCP at `/mcp` and Copyparty file transfers at `/file/`.
 
 ### Volumes
 
-* `/var/lib/rea` - REA service-user home and persistent state directory.
+1. `REA_UPLOADS` (`/uploads`) - Shared upload and analysis-target directory.
+2. `/var/lib/rea` - REA service-user home and persistent state directory, including Copyparty metadata.
 
-Mount analysis targets separately, preferably read-only, and pass their container paths to REA.
+Pass container paths to REA. Additional analysis targets can be mounted separately, preferably read-only.
 
 ## Development
 

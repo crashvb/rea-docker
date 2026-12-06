@@ -1,12 +1,15 @@
 FROM node:22.22.0-bookworm-slim@sha256:dd9d21971ec4395903fa6143c2b9267d048ae01ca6d3ea96f16cb30df6187d94 AS node
 
 FROM crashvb/supervisord:202610210041@sha256:689d6c587164f57d8ea8888265850c3d6c65e020d345a82f772eacfed9ec0f82 AS builder
+ARG COPYPARTY_SHA256=2adc153759cd50f83e0a5ffb4d027122271aa2a52bc0e930a339821fd1cd17d2
+ARG COPYPARTY_VERSION=1.20.29
 ARG GHIDRA_RELEASE=20260921
 ARG GHIDRA_SHA256=ddac49f903da9d5bac833e5cc79395098b9c33cfd3279be5f31bd00387d2d4db
 ARG GHIDRA_VERSION=12.1.4
 ARG HOPPER_LAUNCHER_SHA256=b2271008fb82bf14cfae5c3644cdde2b11fc6804bd7c99d67032ec1b1942d53c
 ARG HOPPER_PACKAGE_SHA256=59705e50f7ebf9104abe1e72ac3949bed1a8e43ec67a8c9510a1c5056c200d27
 ARG HOPPER_VERSION=6.6.0
+ARG HTTPXY_VERSION=0.5.6
 ARG KUNA_SHA256_AMD64=e9f047fb5a93925ede6d869df22c26c1c0ced90764ace7467ae90f880625d530
 ARG KUNA_SHA256_ARM64=c1f7cd7cdb990cdf1149d2f595a56adf3a4afce052d014b2b6670adbfbcc71e5
 ARG KUNA_VERSION=1.833
@@ -17,12 +20,17 @@ ARG TARGETARCH
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # Install packages, download files ...
-RUN docker-apt unzip
+RUN docker-apt patch unzip
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/ /usr/local/lib/node_modules/
 RUN ln --symbolic ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
 	ln --symbolic ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx && \
 	npm install --global "npm@${NPM_VERSION}"
+
+# Build: copyparty
+RUN curl --fail --location --output /usr/local/bin/copyparty --silent --show-error \
+		"https://github.com/9001/copyparty/releases/download/v${COPYPARTY_VERSION}/copyparty-sfx.py" && \
+	echo "${COPYPARTY_SHA256}  /usr/local/bin/copyparty" | sha256sum --check --strict
 
 # Build: ghidra
 RUN curl --fail --location --output /tmp/ghidra.zip --silent --show-error \
@@ -52,17 +60,21 @@ RUN case "${TARGETARCH}" in \
 	kuna --version
 
 # Build: rea
+COPY rea-copyparty.patch /tmp/rea-copyparty.patch
 WORKDIR /usr/src/rea
 RUN curl --fail --location --output /tmp/rea.tar.gz --silent --show-error "https://github.com/morluto/rea/archive/${REA_REVISION}.tar.gz" && \
 	echo "${REA_SOURCE_SHA256}  /tmp/rea.tar.gz" | sha256sum --check --strict && \
 	tar --directory=/usr/src/rea --extract --file=/tmp/rea.tar.gz --strip-components=1 && \
 	HUSKY=0 npm ci --audit=false --fund=false && \
+	npm install --audit=false --fund=false --ignore-scripts --save-exact "httpxy@${HTTPXY_VERSION}" && \
+	patch --batch --directory=/usr/src/rea --fuzz=0 --input=/tmp/rea-copyparty.patch --strip=1 && \
 	npm pack --pack-destination=/tmp && \
 	npm install --global /tmp/rea-agents-*.tgz && \
 	rea mcp --http --help > /dev/null && \
 	npm cache clean --force
 
 FROM crashvb/supervisord:202610210041@sha256:689d6c587164f57d8ea8888265850c3d6c65e020d345a82f772eacfed9ec0f82
+ARG COPYPARTY_VERSION=1.20.29
 ARG GHIDRA_VERSION=12.1.4
 ARG HOPPER_LAUNCHER_SHA256=b2271008fb82bf14cfae5c3644cdde2b11fc6804bd7c99d67032ec1b1942d53c
 ARG HOPPER_VERSION=6.6.0
@@ -84,6 +96,7 @@ LABEL \
 	org.opencontainers.image.title="crashvb/rea" \
 	org.opencontainers.image.url="https://github.com/crashvb/rea-docker" \
 	org.opencontainers.image.version="${REA_VERSION}" \
+	io.github.9001.copyparty.version="${COPYPARTY_VERSION}" \
 	io.github.nationalsecurityagency.ghidra.version="${GHIDRA_VERSION}" \
 	io.github.hopperapp.hopper.version="${HOPPER_VERSION}" \
 	io.github.noelo-lab.kuna.version="${KUNA_VERSION}" \
@@ -108,6 +121,7 @@ RUN mkdir --parents /usr/share/man/man1/ && \
 
 # Configure: rea
 ENV \
+	COPYPARTY_SOCKET=/run/rea/copyparty.sock \
 	GHIDRA_INSTALL_DIR=/opt/ghidra \
 	HOPPER_LAUNCHER_PATH=/opt/hopper/bin/Hopper \
 	MCP_HOST=0.0.0.0 \
@@ -117,7 +131,9 @@ ENV \
 	REA_KUNA_CACHE_DIR=/var/lib/rea/cache/kuna \
 	REA_KUNA_COMMAND=/usr/local/bin/kuna \
 	REA_NAME=rea \
-	REA_UID=10000
+	REA_UID=10000 \
+	REA_UPLOADS=/uploads
+COPY --from=builder /usr/local/bin/copyparty /usr/local/bin/copyparty
 COPY --from=builder /opt/ghidra/ /opt/ghidra/
 COPY --from=builder /usr/local/bin/node /usr/local/bin/node
 COPY --from=builder /usr/local/bin/kuna /usr/local/bin/kuna
@@ -132,17 +148,24 @@ RUN ln --symbolic ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
 	java -version && \
 	javac -version && \
 	kuna --version && \
+	python3 /usr/local/bin/copyparty --version && \
 	rea mcp --http --help > /dev/null
 
+# Configure: copyparty
+COPY copyparty.conf /etc/copyparty/copyparty.conf
+
 # Configure: supervisor
+COPY supervisord.copyparty.conf /etc/supervisor/conf.d/copyparty.conf
 COPY supervisord.rea.conf /etc/supervisor/conf.d/rea.conf
 
 # Configure: entrypoint
+COPY entrypoint.copyparty /etc/entrypoint.d/copyparty
 COPY entrypoint.rea /etc/entrypoint.d/rea
 
 # Configure: healthcheck
+COPY healthcheck.copyparty /etc/healthcheck.d/copyparty
 COPY healthcheck.rea /etc/healthcheck.d/rea
 
 EXPOSE 8765/tcp
 
-VOLUME ${REA_HOME}
+VOLUME ${REA_UPLOADS} ${REA_HOME}

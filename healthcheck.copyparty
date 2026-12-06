@@ -1,0 +1,8 @@
+#!/bin/bash
+
+set -e -o pipefail
+
+log "Checking if $(basename "${0}") is healthy ..."
+curl --connect-timeout 5 --fail --max-time 10 --output /dev/null --show-error --silent \
+	--unix-socket "${COPYPARTY_SOCKET}" 'http://localhost/file/?ls'
+

@@ -1,0 +1,15 @@
+#!/bin/bash
+
+set -e -o pipefail
+
+install --directory --group="${REA_NAME}" --mode=0750 --owner="${REA_NAME}" /run/rea
+
+# Configure: copyparty
+if [[ ! -e "${EP_RUN}" ]] ; then
+	log "Configuring $(basename "${0}") for first run ..."
+
+	install --directory --group="${REA_NAME}" --mode=0750 --owner="${REA_NAME}" \
+		"${REA_UPLOADS}" \
+		"${REA_HOME}/copyparty"
+fi
+
