@@ -11,7 +11,7 @@ This docker image contains [REA](https://github.com/morluto/rea) and serves its 
 
 The image builds REA from a pinned upstream source revision because Streamable HTTP support is newer than the current published npm package. Node.js and npm remain available in the runtime image; rebuild the image to make production upgrades reproducible.
 
-The REA and default Copyparty endpoints use plain HTTP without client authentication. Publish them only on a trusted network or place them behind a TLS and authentication proxy.
+The listener requires HTTP Basic authentication for both `/mcp` and `/file/`. Use a TLS proxy when exposing it over a network.
 
 Ghidra is the default analysis provider. Select another configured provider with `REA_ANALYSIS_PROVIDER` or `open_binary.provider_id`.
 
@@ -19,15 +19,16 @@ Ghidra is the default analysis provider. Select another configured provider with
 
 ### copyparty
 
-The embedded entrypoint script at `/etc/entrypoint.d/copyparty` initializes the socket directory, `REA_UPLOADS`, and Copyparty's state directory with REA service-user ownership. Copyparty runs as that user using `/etc/copyparty/copyparty.conf`; mount a replacement configuration to customize accounts and permissions, retaining the `/file` reverse-proxy prefix. The default grants anonymous read and upload access to `REA_UPLOADS`.
+The embedded entrypoint script at `/etc/entrypoint.d/copyparty` initializes the socket directory, `REA_UPLOADS`, and Copyparty's state directory with REA service-user ownership. Copyparty serves `REA_UPLOADS` using `/etc/copyparty/copyparty.conf`; authentication is enforced by REA's listener.
 
 ### rea
 
 The embedded entrypoint script is located at `/etc/entrypoint.d/rea` and performs the following actions:
 
 1. The REA state and Kuna cache directories are initialized with service-user ownership.
-2. The bundled Hopper launcher is detected at `/opt/hopper/bin/Hopper`.
-3. A mounted IDA MCP registration is detected at `/etc/rea/ida-mcp.json`.
+2. Users from `REA_USERS` are written to `${REA_HOME}/.htpasswd` with bcrypt passwords.
+3. The bundled Hopper launcher is detected at `/opt/hopper/bin/Hopper`.
+4. A mounted IDA MCP registration is detected at `/etc/rea/ida-mcp.json`.
 
 The following environment variables configure the service:
 
@@ -44,13 +45,14 @@ The following environment variables configure the service:
 | REA\_KUNA\_CACHE\_DIR | /var/lib/rea/cache/kuna | Kuna specification and project cache. |
 | REA\_KUNA\_COMMAND | /usr/local/bin/kuna | Bundled Kuna executable. |
 | REA\_UPLOADS | /uploads | Upload directory; mount persistent storage here when overriding. |
+| REA\_USERS | admin | Comma-separated users allowed access. |
 
 ## File Transfers
 
 Upload a target directly to Copyparty:
 
 ```shell
-curl --fail --show-error --upload-file firmware.bin http://localhost:8765/file/firmware.bin
+curl --fail --show-error --upload-file firmware.bin --user admin http://localhost:8765/file/firmware.bin
 ```
 
 REA can open the uploaded file under `REA_UPLOADS` (`/uploads/firmware.bin` by default). Browse, upload, and download through `http://localhost:8765/file/`. The bare `/file` path redirects to `/file/`. Copyparty does not add a TCP listener or MCP tools.
@@ -115,6 +117,7 @@ The commands and paths referenced by the registration must be accessible inside 
 └─ var/
    └─ lib/
       └─ rea/
+         └─ .htpasswd
 ```
 
 ### Exposed Ports

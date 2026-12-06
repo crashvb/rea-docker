@@ -1,6 +1,7 @@
 FROM node:22.22.0-bookworm-slim@sha256:dd9d21971ec4395903fa6143c2b9267d048ae01ca6d3ea96f16cb30df6187d94 AS node
 
 FROM crashvb/supervisord:202610210041@sha256:689d6c587164f57d8ea8888265850c3d6c65e020d345a82f772eacfed9ec0f82 AS builder
+ARG BCRYPTJS_VERSION=3.0.3
 ARG COPYPARTY_SHA256=2adc153759cd50f83e0a5ffb4d027122271aa2a52bc0e930a339821fd1cd17d2
 ARG COPYPARTY_VERSION=1.20.29
 ARG GHIDRA_RELEASE=20260921
@@ -60,14 +61,14 @@ RUN case "${TARGETARCH}" in \
 	kuna --version
 
 # Build: rea
-COPY rea-copyparty.patch /tmp/rea-copyparty.patch
+COPY rea-http.patch /tmp/rea-http.patch
 WORKDIR /usr/src/rea
 RUN curl --fail --location --output /tmp/rea.tar.gz --silent --show-error "https://github.com/morluto/rea/archive/${REA_REVISION}.tar.gz" && \
 	echo "${REA_SOURCE_SHA256}  /tmp/rea.tar.gz" | sha256sum --check --strict && \
 	tar --directory=/usr/src/rea --extract --file=/tmp/rea.tar.gz --strip-components=1 && \
 	HUSKY=0 npm ci --audit=false --fund=false && \
-	npm install --audit=false --fund=false --ignore-scripts --save-exact "httpxy@${HTTPXY_VERSION}" && \
-	patch --batch --directory=/usr/src/rea --fuzz=0 --input=/tmp/rea-copyparty.patch --strip=1 && \
+	npm install --audit=false --fund=false --ignore-scripts --save-exact "bcryptjs@${BCRYPTJS_VERSION}" "httpxy@${HTTPXY_VERSION}" && \
+	patch --batch --directory=/usr/src/rea --fuzz=0 --input=/tmp/rea-http.patch --strip=1 && \
 	npm pack --pack-destination=/tmp && \
 	npm install --global /tmp/rea-agents-*.tgz && \
 	rea mcp --http --help > /dev/null && \
@@ -107,6 +108,7 @@ COPY --from=builder /tmp/hopper.deb /tmp/hopper.deb
 RUN mkdir --parents /usr/share/man/man1/ && \
 	docker-apt \
 		/tmp/hopper.deb \
+		apache2-utils \
 		libx11-6 \
 		libxtst6 \
 		openjdk-21-jdk-headless \
@@ -132,7 +134,8 @@ ENV \
 	REA_KUNA_COMMAND=/usr/local/bin/kuna \
 	REA_NAME=rea \
 	REA_UID=10000 \
-	REA_UPLOADS=/uploads
+	REA_UPLOADS=/uploads \
+	REA_USERS=admin
 COPY --from=builder /usr/local/bin/copyparty /usr/local/bin/copyparty
 COPY --from=builder /opt/ghidra/ /opt/ghidra/
 COPY --from=builder /usr/local/bin/node /usr/local/bin/node

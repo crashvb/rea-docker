@@ -1,0 +1,91 @@
+--- a/src/server/http/serveStreamableHttp.ts
++++ b/src/server/http/serveStreamableHttp.ts
+@@ -11,6 +11,10 @@
+   type Server,
+ } from "@modelcontextprotocol/server";
+ import { randomUUID } from "node:crypto";
++import { readFileSync } from "node:fs";
++import { join } from "node:path";
++import { compare } from "bcryptjs";
++import { proxyFetch } from "httpxy";
+ import {
+   createServer as createHttpServer,
+   type IncomingMessage,
+@@ -458,6 +462,21 @@
+   options: ServeStreamableHttpOptions,
+ ): Promise<StreamableHttpServer> => {
+   const { host, port, logger, routes = [], closeInstance = true } = options;
++  const passwordFile = process.env.REA_HOME
++    ? join(process.env.REA_HOME, ".htpasswd")
++    : undefined;
++  const users = new Map<string, string>();
++  if (passwordFile !== undefined) {
++    for (const line of readFileSync(passwordFile, "utf8").split(/\r?\n/)) {
++      if (!line || line.startsWith("#")) continue;
++      const separator = line.indexOf(":");
++      const hash = line.slice(separator + 1);
++      if (separator < 1 || !/^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(hash))
++        throw new Error("Invalid REA htpasswd entry");
++      users.set(line.slice(0, separator), hash);
++    }
++    if (users.size === 0) throw new Error("REA htpasswd has no users");
++  }
+   // Scoped IPv6 literals bind but cannot be named in a URL; refuse them before anything exists.
+   if (host.includes("%"))
+     throw new StreamableHttpListenError(
+@@ -482,6 +501,29 @@
+         : (hostHeaderValidationResponse(request, allowedHosts) ??
+           originValidationResponse(request, allowedHosts));
+     if (refused !== undefined) return local(refused);
++    if (passwordFile !== undefined) {
++      const encoded = /^Basic\s+(\S+)$/i.exec(
++        request.headers.get("authorization") ?? "",
++      )?.[1];
++      const credentials = encoded
++        ? Buffer.from(encoded, "base64").toString("utf8")
++        : "";
++      const separator = credentials.indexOf(":");
++      const hash =
++        separator < 0 ? undefined : users.get(credentials.slice(0, separator));
++      if (
++        hash === undefined ||
++        !(await compare(credentials.slice(separator + 1), hash))
++      )
++        return local(
++          new Response("Authentication required", {
++            status: 401,
++            headers: {
++              "www-authenticate": 'Basic realm="REA", charset="UTF-8"',
++            },
++          }),
++        );
++    }
+     if (slot === undefined)
+       return local(jsonError(503, -32000, "Server starting"));
+     const { pathname } = new URL(request.url);
+@@ -490,6 +532,25 @@
+         response: await slot.handle(request),
+         admissionLifetime: "dispatch",
+       };
++    // Container-local file service shares this listener over a Unix socket.
++    const fileSocket = process.env.COPYPARTY_SOCKET;
++    if (fileSocket && pathname === "/file") {
++      const location = `/file/${new URL(request.url).search}`;
++      return local(new Response(null, { status: 308, headers: { location } }));
++    }
++    if (fileSocket && pathname.startsWith("/file/")) {
++      try {
++        const headers = new Headers(request.headers);
++        headers.delete("authorization");
++        return local(
++          await proxyFetch({ socketPath: fileSocket }, request, { headers }),
++        );
++      } catch (cause: unknown) {
++        if (request.signal.aborted) throw cause;
++        logger?.warn({ error: describe(cause) }, "File service request failed");
++        return local(new Response("File service unavailable", { status: 502 }));
++      }
++    }
+     const match = routes.find(
+       (candidate) =>
+         candidate.path === pathname && candidate.method === request.method,
