@@ -1,6 +1,6 @@
 FROM node:22.22.0-bookworm-slim@sha256:dd9d21971ec4395903fa6143c2b9267d048ae01ca6d3ea96f16cb30df6187d94 AS node
 
-FROM crashvb/supervisord:202612221604@sha256:c34c3308e38aeea845695ff009b75200fa7d03b8adb0697c09f08971f34ae560 AS builder
+FROM crashvb/supervisord:202612232218@sha256:d8f812a2b7e3ff7aa1d7f61448f70da3e92eb20564fc0bcc5169805397f26600 AS builder
 ARG BCRYPTJS_VERSION=3.0.3
 ARG COPYPARTY_SHA256=2adc153759cd50f83e0a5ffb4d027122271aa2a52bc0e930a339821fd1cd17d2
 ARG COPYPARTY_VERSION=1.20.29
@@ -74,7 +74,7 @@ RUN curl --fail --location --output /tmp/rea.tar.gz --silent --show-error "https
 	rea mcp --http --help > /dev/null && \
 	npm cache clean --force
 
-FROM crashvb/supervisord:202612221604@sha256:c34c3308e38aeea845695ff009b75200fa7d03b8adb0697c09f08971f34ae560
+FROM crashvb/supervisord:202612232218@sha256:d8f812a2b7e3ff7aa1d7f61448f70da3e92eb20564fc0bcc5169805397f26600
 ARG COPYPARTY_VERSION=1.20.29
 ARG GHIDRA_VERSION=12.1.4
 ARG HOPPER_LAUNCHER_SHA256=b2271008fb82bf14cfae5c3644cdde2b11fc6804bd7c99d67032ec1b1942d53c
@@ -87,8 +87,8 @@ ARG org_opencontainers_image_revision=undefined
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 LABEL \
 	org.opencontainers.image.authors="Richard Davis <crashvb@gmail.com>" \
-	org.opencontainers.image.base.digest="sha256:c34c3308e38aeea845695ff009b75200fa7d03b8adb0697c09f08971f34ae560" \
-	org.opencontainers.image.base.name="crashvb/supervisord:202612221604" \
+	org.opencontainers.image.base.digest="sha256:d8f812a2b7e3ff7aa1d7f61448f70da3e92eb20564fc0bcc5169805397f26600" \
+	org.opencontainers.image.base.name="crashvb/supervisord:202612232218" \
 	org.opencontainers.image.created="${org_opencontainers_image_created}" \
 	org.opencontainers.image.description="Image containing REA." \
 	org.opencontainers.image.licenses="Apache-2.0" \
